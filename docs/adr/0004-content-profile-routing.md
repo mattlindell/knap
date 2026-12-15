@@ -1,6 +1,6 @@
 # ADR-0004: Content Profile as the routing model
 
-- **Status:** Accepted (not yet implemented)
+- **Status:** Accepted (implementing)
 - **Date:** 2026-06-22
 
 ## Context
@@ -62,3 +62,23 @@ touching the pipeline.
 - **Status note:** Accepted as direction so future work does not hardcode GitHub
   logic into the classifier. No code exists yet; implementation may refine the shape,
   but should reopen this ADR rather than silently diverge.
+
+## Resolved at implementation (2026-12-15)
+
+Settled while planning the first custom profile (the Repository profile, for
+GitHub repos):
+
+- **Configuration:** profiles live in a Python registry in code. Defining profiles
+  in `config.yaml` is deferred until a forker needs it.
+- **Precedence:** the first matching profile wins. The built-in default profiles
+  (VIDEO, ARTICLE) are checked last.
+- **Templates are per profile, with a default fallback.** A profile should ship its
+  own template when its extraction or summary differs from the defaults. If it
+  names none, it uses the default template. Each profile also names a **failure
+  template** (used when the quality gate or the LLM fails), which falls back to the
+  default `failed_extraction.md.j2`. This keeps profile-specific frontmatter, tags,
+  and filenames on degraded notes.
+- **Extractor override:** the Repository profile is the first to override the
+  extractor (GitHub REST API). If the API call fails, it falls back to the clipping
+  body rather than producing a failed note, per
+  [ADR-0001](0001-graceful-degradation.md).

@@ -51,6 +51,9 @@ prompt, a test name, a refactor proposal — use the canonical term, not a synon
 | Never-raise failure handling: return empty/`None`, keep running | **Graceful degradation** | "fallback" (a fallback is a *specific* mechanism, e.g. video subtitles → description) |
 | The current `VIDEO`/`ARTICLE` enum that routes extraction | **ContentType** | — |
 | A named bundle of `{matcher, extractor, prompt, template}` selected per clipping | **Content Profile** | "handler", "rule", "type" |
+| The Content Profile for clippings of a whole GitHub repo (root, `#readme`, `.git`, or `/tree/{ref}`; not issues, PRs, files, releases, gists, or org pages) | **Repository profile** | "GitHub profile", "repo handler" |
+| A processed note produced by the Repository profile, tagged `repository` | **Repository note** | "repo clip", "GitHub note" |
+| The repo's GitHub `name`, verbatim (e.g. `Betterfox`, `LLMs-from-scratch`) — never `owner/name`, never the description | **Repo name** | "pretty name", "title" |
 
 ### Content Profile (forward-looking)
 
@@ -68,6 +71,13 @@ The built-in `VIDEO` and `ARTICLE` `ContentType`s become the two default profile
 GitHub is the motivating custom profile (repos are neither "video" nor generic
 "article" — they have a language, activity, and README structure worth prompting
 for specifically). See [ADR-0004](docs/adr/0004-content-profile-routing.md).
+
+**Planned shape (2026-12-15 grilling):** profiles live in a Python registry in code,
+not `config.yaml` (config-defined profiles are later work). The first matching
+profile wins, and the defaults are checked last. The Repository profile is the
+first custom profile. It overrides the extractor with a GitHub REST API extractor
+(an optional `github.token` in config). If the API call fails, it falls back to
+the README body the Web Clipper already saved.
 
 ## Current state (shipped)
 
@@ -108,7 +118,7 @@ seams they need:
 | [0001](docs/adr/0001-graceful-degradation.md) | Graceful degradation everywhere — components never raise | Accepted |
 | [0002](docs/adr/0002-local-first-provider-agnostic-llm.md) | Local-first, provider-agnostic LLM | Accepted |
 | [0003](docs/adr/0003-personalization-boundary.md) | Personalization confined to `config.yaml` + `templates/` | Accepted |
-| [0004](docs/adr/0004-content-profile-routing.md) | Content Profile as the routing model | Accepted (not yet implemented) |
+| [0004](docs/adr/0004-content-profile-routing.md) | Content Profile as the routing model | Accepted (implementing) |
 
 If your work contradicts an ADR, surface it explicitly (e.g. "Contradicts ADR-0004,
 but worth reopening because…") rather than silently overriding it.
