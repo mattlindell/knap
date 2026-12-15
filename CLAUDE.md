@@ -26,11 +26,11 @@ Pipeline-based clipping processor:
 
 ### Issue tracker
 
-Issues are tracked in **Linear** — Photon Ventures team (`PV`), "Knap" project — via the `linearis` CLI, with the Linear MCP as fallback. See `docs/agents/issue-tracker.md`.
+Issues live in Linear; each effort is a project milestone, with specs, maps, and research as project Documents. Team and project resolve from the gitignored `docs/agents/linear-ids.local.md`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-Canonical triage roles map 1:1 to the Photon Ventures "Agentic State Machine" labels (mutually exclusive). See `docs/agents/triage-labels.md`.
+Default five triage labels, categories as labels (`bug`, `feature`), and claim labels — all already in the Linear workspace. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
