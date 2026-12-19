@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
+import yaml
 from jinja2 import Environment, FileSystemLoader
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
@@ -22,6 +23,38 @@ TEMPLATE_DIR = os.path.join(SCRIPT_DIR, "templates")
 LOG_DIR = os.path.join(SCRIPT_DIR, "logs")
 
 logger = logging.getLogger("knap")
+
+_FRONTMATTER_RE = re.compile(
+    r"\A---[ \t]*\r?\n(.*?)^---[ \t]*(?:\r?\n|\Z)",
+    re.DOTALL | re.MULTILINE,
+)
+_BODY_URL_RE = re.compile(r"https?://[^\s\)]+", re.IGNORECASE)
+_WIKILINK_RE = re.compile(r"^\[\[(.+)\]\]$")
+
+
+def _stringify_scalar(value: object) -> str:
+    if value is None or isinstance(value, (list, dict)):
+        return ""
+    return str(value).strip()
+
+
+def _strip_wikilink(text: str) -> str:
+    stripped = text.strip()
+    match = _WIKILINK_RE.match(stripped)
+    return match.group(1).strip() if match else stripped
+
+
+def _extract_author(value: object) -> str:
+    if value is None or isinstance(value, dict):
+        return ""
+    if isinstance(value, list):
+        names = [
+            _strip_wikilink(str(item))
+            for item in value
+            if item is not None and not isinstance(item, (list, dict))
+        ]
+        return ", ".join(name for name in names if name)
+    return _strip_wikilink(str(value))
 
 
 def setup_logging(level: int = logging.INFO) -> str:
@@ -104,62 +137,48 @@ class ClippingProcessor(FileSystemEventHandler):
             with open(file_path, "r", encoding="utf-8") as f:
                 content = f.read()
 
-            metadata = {
-                "url": "",
-                "author": "",
-                "published": "",
-                "title": "",
-                "original_content": content,
-            }
+            text = content.lstrip("\ufeff")
+            frontmatter: dict = {}
+            body = text
 
-            # Look for URL in various formats
-            url_patterns = [
-                r'source:\s*"?([^"\n]+)"?',  # YAML frontmatter
-                r'url:\s*"?([^"\n]+)"?',  # Alternative YAML
-                r"https?://[^\s\)]+",  # Any HTTP URL
-            ]
+            fm_match = _FRONTMATTER_RE.match(text)
+            if fm_match:
+                body = text[fm_match.end() :]
+                try:
+                    parsed = yaml.safe_load(fm_match.group(1))
+                    if isinstance(parsed, dict):
+                        frontmatter = {
+                            str(k).lower(): v for k, v in parsed.items()
+                        }
+                except yaml.YAMLError:
+                    logger.warning(
+                        "Malformed YAML frontmatter in %s, falling back to body",
+                        file_path,
+                    )
 
-            for pattern in url_patterns:
-                matches = re.findall(pattern, content, re.IGNORECASE)
-                if matches:
-                    url = matches[0].strip()
-                    if url.startswith("http"):
-                        metadata["url"] = url
-                        break
+            url = ""
+            for key in ("source", "url"):
+                candidate = _stringify_scalar(frontmatter.get(key))
+                if candidate.lower().startswith(("http://", "https://")):
+                    url = candidate
+                    break
 
-            # Extract author - handle both single author and list format
-            author_match = re.search(
-                r'author:\s*\n?\s*-?\s*"?\[\[(.+?)\]\]"?',
-                content,
-                re.IGNORECASE | re.MULTILINE,
-            )
-            if not author_match:
-                author_match = re.search(
-                    r'author:\s*"?([^"\n]+)"?', content, re.IGNORECASE
-                )
+            if not url:
+                body_match = _BODY_URL_RE.search(body)
+                if body_match:
+                    url = body_match.group(0).strip()
 
-            if author_match:
-                metadata["author"] = author_match.group(1).strip()
-
-            # Extract published date
-            published_match = re.search(
-                r'published:\s*"?([^"\n]+)"?', content, re.IGNORECASE
-            )
-            if published_match:
-                metadata["published"] = published_match.group(1).strip()
-
-            # Extract title from frontmatter
-            title_match = re.search(
-                r'title:\s*"?([^"\n]+)"?', content, re.IGNORECASE
-            )
-            if title_match:
-                metadata["title"] = title_match.group(1).strip().strip('"')
-
-            if not metadata["url"]:
+            if not url:
                 logger.warning("No URL found in clipping")
                 return None
 
-            return metadata
+            return {
+                "url": url,
+                "author": _extract_author(frontmatter.get("author")),
+                "published": _stringify_scalar(frontmatter.get("published")),
+                "title": _stringify_scalar(frontmatter.get("title")),
+                "original_content": content,
+            }
 
         except Exception:
             logger.exception("Error reading clipping file")
@@ -185,9 +204,9 @@ class ClippingProcessor(FileSystemEventHandler):
                 return
 
             url = clipping_metadata["url"]
-            title = clipping_metadata.get("title", "Untitled")
-            author = clipping_metadata.get("author", "Unknown")
-            published = clipping_metadata.get("published", "Unknown")
+            title = clipping_metadata.get("title", "")
+            author = clipping_metadata.get("author", "")
+            published = clipping_metadata.get("published", "")
             original_content = clipping_metadata.get("original_content", "")
 
             logger.info("Processing URL: %s", url)
@@ -208,7 +227,7 @@ class ClippingProcessor(FileSystemEventHandler):
             template_vars = {
                 "title": title,
                 "source": url,
-                "author": author or "Unknown",
+                "author": author,
                 "published": published,
                 "created": datetime.now().strftime("%Y-%m-%d"),
             }
